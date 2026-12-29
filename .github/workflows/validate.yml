@@ -45,6 +45,29 @@ jobs:
           fi
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: bash Scripts/build-macos.sh
+      - name: Build for iOS Simulator
+        run: |
+          xcodebuild -project CellUseDemo.xcodeproj -scheme CellUseDemo \
+            -skipMacroValidation \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath .build/DerivedData CODE_SIGNING_ALLOWED=NO build
+      - name: Launch in iOS Simulator
+        run: |
+          simulator_id="$(python3 -c 'import json, subprocess; data=json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"], text=True)); devices=[d for runtime, entries in data["devices"].items() if runtime.startswith("com.apple.CoreSimulator.SimRuntime.iOS-") for d in entries if d["name"].startswith("iPhone")]; print(devices[-1]["udid"] if devices else "")')"
+          if [[ -z "$simulator_id" ]]; then
+            echo 'No available iPhone simulator found.' >&2
+            exit 1
+          fi
+          xcrun simctl boot "$simulator_id"
+          xcrun simctl bootstatus "$simulator_id" -b
+          xcrun simctl install "$simulator_id" .build/DerivedData/Build/Products/Debug-iphonesimulator/CellUseDemo.app
+          xcrun simctl launch "$simulator_id" com.raynan.celluse
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: ios-simulator-app
+          path: .build/DerivedData/Build/Products/Debug-iphonesimulator/CellUseDemo.app
+          if-no-files-found: ignore
       - name: Preserve synthetic OCR fixture on failure
         if: failure()
         uses: actions/upload-artifact@v4
